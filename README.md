@@ -6,6 +6,8 @@ ENDPOINT is a start page for [Kiwix](https://kiwix.org). It gives your `kiwix-se
 
 **One HTML file. No changes to Kiwix. No internet needed.**
 
+The story behind it: [ENDPOINT: A Search Engine for the End of the Internet](https://itechie.eu/blog/endpoint.html)
+
 ![Start page](screenshots/start.png)
 
 ## Install
