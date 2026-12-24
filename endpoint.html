@@ -210,7 +210,10 @@ body:has(#q:not(:placeholder-shown)) .top{margin-top:0}
   // A list that stays put: the first draw decides the order, late answers only join at the bottom.
   function List(text, me, max) {
     var got = [], fixed = null, self = this; this.late = false;
-    function best() { return got.sort(function (a, b) { return a.rank - b.rank; }).slice(0, max); }
+    function best() {
+      var seen = {}; got.sort(function (a, b) { return a.rank - b.rank; });
+      return got.filter(function (r) { return seen[r.href] ? false : (seen[r.href] = true); }).slice(0, max);
+    }
     this.any = function () { return got.length > 0; };
     this.draw = function () { if (fixed || me !== run) return; fixed = best(); chosen = -1; shown = text; res.replaceChildren.apply(res, fixed.map(row)); };
     this.add = function (more) {
@@ -232,6 +235,15 @@ body:has(#q:not(:placeholder-shown)) .top{margin-top:0}
       return { title: L.title, href: L.href + '/', from: L.about, rank: r, library: L, mark: mark(L) };
     }).filter(function (r) { return r.rank; });
   }
+  // Kiwix often leaves the plain article out of its suggestions: "salt" gives SALT, the arms treaty, but not Salt.
+  // So Wikipedia (in the main language, or the one being searched) is also asked for the page itself, and that one goes first.
+  function wikipedia() { return pool().filter(function (L) { return /^wikipedia_/.test(L.id) && (scope || L.lang === language); })[0]; }
+  function address(L, path) { return L.href + '/' + path.split('/').map(encodeURIComponent).join('/'); }
+  function landing(L, path, opt) {                          // where a title really leads, after redirects; '' = no such page
+    return fetch(address(L, path), { method: 'HEAD', signal: opt.signal }).then(function (r) {
+      var u = decodeURIComponent(new URL(r.url).pathname), i = u.indexOf('/' + L.id + '/'); return r.ok && i >= 0 ? u.slice(i + L.id.length + 2) : '';
+    }).catch(function () { return ''; });
+  }
   // while typing: titles
   function suggest(everything) {
     var text = q.value.trim(), me = ++run, opt = begin(); if (!text) { res.textContent = ''; return Promise.resolve(false); }
@@ -239,10 +251,22 @@ body:has(#q:not(:placeholder-shown)) .top{margin-top:0}
     // one or two letters match half an encyclopedia and take ages, so the libraries are asked from three letters on (or with Enter)
     var ask = text.length > 2 || everything === true || scope ? pool() : [];
     setTimeout(function () { if (me === run && ask.length && shown !== text) busy(true); }, 500);     // a cold disk needs a moment: show that something is happening
-    setTimeout(function () { list.late = true; if (list.any()) list.draw(); }, 1200);
+    var wiki = ask.length ? wikipedia() : null, main = wiki ? landing(wiki, (text.charAt(0).toUpperCase() + text.slice(1)).replace(/ /g, '_'), opt) : Promise.resolve('');
+    main.then(function (path) { if (path) list.add([{ title: path.replace(/_/g, ' '), href: address(wiki, path), from: wiki.title, mark: mark(wiki), rank: -12 }]); });
+    // don't wait for the slowest library, but do wait a little longer for that one page: the first draw decides the order
+    function ready() { list.late = true; if (list.any()) list.draw(); }
+    setTimeout(function () { main.then(ready); }, 1200); setTimeout(ready, 4000);
+    // other spellings that only lead to that same page (WATER) are left out
+    function others(L, a) {
+      if (L !== wiki) return a;
+      return main.then(function (path) {
+        return Promise.all(a.map(function (x) { return path && x.kind === 'path' && plain(x.value).toLowerCase() === text.toLowerCase() ? landing(L, x.path, opt) : ''; }))
+          .then(function (to) { return a.filter(function (x, i) { return !to[i] || to[i] !== path; }); });
+      });
+    }
     return Promise.all(ask.map(function (L) {
       return fetch(ROOT + '/suggest?count=8&content=' + encodeURIComponent(L.id) + '&term=' + encodeURIComponent(text), opt)
-        .then(function (r) { return r.json(); }).catch(function () { return []; }).then(function (a) {
+        .then(function (r) { return r.json(); }).catch(function () { return []; }).then(function (a) { return others(L, a); }).then(function (a) {
           list.add(a.filter(function (x) { return x.kind === 'path'; }).map(function (x, i) {
             return { title: x.value, href: L.href + '/' + x.path.split('/').map(encodeURIComponent).join('/'), from: L.title, mark: mark(L), rank: (plain(x.value).toLowerCase() === text.toLowerCase() ? -9 + i / 50 : i) + weight(L) + noise(x.path) };
           }));

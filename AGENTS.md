@@ -36,7 +36,7 @@ The colours inside articles are a separate list, `DARK` in `src/app.js`, because
 
 ## What the page asks for
 
-`/catalog/v2/entries?count=-1` libraries · `/suggest?content=ID&term=…` titles · `/search?format=xml&content=ID&pattern=…` inside articles · `/random?content=ID` the line on the start page · `/content/ID/…` articles, shown in an iframe
+`/catalog/v2/entries?count=-1` libraries · `/suggest?content=ID&term=…` titles · `HEAD /content/ID/Title` is there a plain Wikipedia article (it goes first) · `/search?format=xml&content=ID&pattern=…` inside articles · `/random?content=ID` the line on the start page · `/content/ID/…` articles, shown in an iframe
 
 ## Check before you finish
 
